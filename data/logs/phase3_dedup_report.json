@@ -1,0 +1,85 @@
+{
+  "model": "sentence-transformers/LaBSE",
+  "device": "cuda",
+  "total_rows": 600,
+  "grounding_patched_ids": [
+    "bn_isf_0508",
+    "bn_isf_0014",
+    "bn_isf_0589",
+    "bn_isf_0512",
+    "bn_isf_0170",
+    "bn_isf_0455",
+    "bn_isf_0386",
+    "bn_isf_0488",
+    "bn_isf_0019",
+    "bn_isf_0257",
+    "bn_isf_0401",
+    "bn_isf_0196",
+    "bn_isf_0433",
+    "bn_isf_0540",
+    "bn_isf_0551",
+    "bn_isf_0522",
+    "bn_isf_0174",
+    "bn_isf_0301",
+    "bn_isf_0230",
+    "bn_isf_0202",
+    "bn_isf_0557",
+    "bn_isf_0118",
+    "bn_isf_0578",
+    "bn_isf_0034",
+    "bn_isf_0505",
+    "bn_isf_0494",
+    "bn_isf_0178",
+    "bn_isf_0307",
+    "bn_isf_0076",
+    "bn_isf_0463",
+    "bn_isf_0095",
+    "bn_isf_0405",
+    "bn_isf_0021",
+    "bn_isf_0357",
+    "bn_isf_0098",
+    "bn_isf_0384",
+    "bn_isf_0509",
+    "bn_isf_0399",
+    "bn_isf_0519",
+    "bn_isf_0106",
+    "bn_isf_0518",
+    "bn_isf_0080",
+    "bn_isf_0115",
+    "bn_isf_0229",
+    "bn_isf_0248",
+    "bn_isf_0554",
+    "bn_isf_0066"
+  ],
+  "flagged_pairs_count": 0,
+  "max_pairwise_sim": 0.8495,
+  "mean_pairwise_sim": 0.4241,
+  "p99_pairwise_sim": 0.6541,
+  "top5_closest_pairs": [
+    {
+      "sample_id_i": "bn_isf_0413",
+      "sample_id_j": "bn_isf_0406",
+      "cos_sim": 0.8495
+    },
+    {
+      "sample_id_i": "bn_isf_0240",
+      "sample_id_j": "bn_isf_0335",
+      "cos_sim": 0.8494
+    },
+    {
+      "sample_id_i": "bn_isf_0072",
+      "sample_id_j": "bn_isf_0078",
+      "cos_sim": 0.8465
+    },
+    {
+      "sample_id_i": "bn_isf_0335",
+      "sample_id_j": "bn_isf_0037",
+      "cos_sim": 0.8449
+    },
+    {
+      "sample_id_i": "bn_isf_0134",
+      "sample_id_j": "bn_isf_0131",
+      "cos_sim": 0.8444
+    }
+  ]
+}
