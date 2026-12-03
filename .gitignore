@@ -34,3 +34,5 @@ build/
 Thumbs.db
 .vscode/
 .idea/
+
+result/smoke_test/

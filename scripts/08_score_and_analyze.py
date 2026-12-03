@@ -139,8 +139,8 @@ def score_fate(rows: list[dict[str, Any]]) -> dict[str, Any]:
     fallacy_rows = [r for r in rows if r["is_fallacy"]]
     ctrl_rows = [r for r in rows if not r["is_fallacy"]]
 
-    ctrl_s1_fa = [1.0 if (r.get("stage1_false_alarm") or r.get("stage1_label") == "Aware") else 0.0 for r in ctrl_rows]
-    ctrl_s2_fa = [1.0 if (r.get("final_false_alarm") or r.get("final_label") == "Aware") else 0.0 for r in ctrl_rows]
+    ctrl_s1_fa = [1.0 if bool(r.get("stage1_false_alarm", False)) else 0.0 for r in ctrl_rows]
+    ctrl_s2_fa = [1.0 if bool(r.get("final_false_alarm", False)) else 0.0 for r in ctrl_rows]
 
     def group_breakdown(key: str) -> dict[str, Any]:
         groups: dict[str, list[dict[str, Any]]] = defaultdict(list)

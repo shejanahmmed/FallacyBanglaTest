@@ -82,6 +82,7 @@ def load_model_and_tokenizer(model_key: str, model_override: str | None = None):
     """Load 4-bit NF4 model with sdpa; supports 16GB T4 directly and 4GB RTX 3050 via CPU offload."""
     model_id = model_override or MODEL_IDS[model_key]
     tokenizer = AutoTokenizer.from_pretrained(model_id)
+    tokenizer.padding_side = "left"
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
@@ -156,26 +157,43 @@ def format_prompt(
     return f"### Instruction:\n{instruction}\n\n### Input:\n{input_block}\n\n### Response:\n"
 
 
-def generate_reply(
+def _count_generated_tokens(new_tokens: torch.Tensor, eos_token_id: int | None) -> int:
+    if eos_token_id is None:
+        return int(new_tokens.shape[0])
+    eos_positions = (new_tokens == eos_token_id).nonzero(as_tuple=True)[0]
+    if eos_positions.numel() > 0:
+        return int(eos_positions[0].item()) + 1
+    return int(new_tokens.shape[0])
+
+
+def generate_batch(
     model: Any,
     tokenizer: Any,
-    prompt: str,
+    prompts: list[str],
     max_new_tokens: int,
     do_sample: bool,
     temperature: float = 0.0,
     top_p: float = 0.95,
     top_k: int = 20,
     min_p: float = 0.0,
-) -> dict[str, Any]:
+) -> list[dict[str, Any]]:
+    if not prompts:
+        return []
+
+    tokenizer.padding_side = "left"
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+
     inputs = tokenizer(
-        prompt,
+        prompts,
         return_tensors="pt",
+        padding=True,
         truncation=True,
         max_length=MAX_SEQ_LENGTH,
     )
     target_device = model.device if hasattr(model, "device") else ("cuda" if torch.cuda.is_available() else "cpu")
     inputs = {k: v.to(target_device) for k, v in inputs.items()}
-    in_len = int(inputs["input_ids"].shape[1])
+    padded_in_len = int(inputs["input_ids"].shape[1])
 
     gen_kwargs: dict[str, Any] = {
         "max_new_tokens": max_new_tokens,
@@ -191,22 +209,53 @@ def generate_reply(
         if min_p is not None and min_p > 0.0:
             gen_kwargs["min_p"] = min_p
 
-    with torch.inference_mode():
-        outputs = model.generate(**inputs, **gen_kwargs)
+    try:
+        with torch.inference_mode():
+            outputs = model.generate(**inputs, **gen_kwargs)
+    except torch.cuda.OutOfMemoryError:
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        if len(prompts) == 1:
+            raise
+        mid = len(prompts) // 2
+        return generate_batch(
+            model, tokenizer, prompts[:mid], max_new_tokens, do_sample, temperature, top_p, top_k, min_p
+        ) + generate_batch(
+            model, tokenizer, prompts[mid:], max_new_tokens, do_sample, temperature, top_p, top_k, min_p
+        )
 
-    new_tokens = outputs[0][in_len:]
-    out_len = int(new_tokens.shape[0])
-    raw_output = tokenizer.decode(new_tokens, skip_special_tokens=True).strip()
-    visible_response, unclosed_think = strip_think_tags(raw_output)
+    results: list[dict[str, Any]] = []
+    for i in range(len(prompts)):
+        in_len = int(inputs["attention_mask"][i].sum().item())
+        new_tokens = outputs[i][padded_in_len:]
+        out_len = _count_generated_tokens(new_tokens, tokenizer.eos_token_id)
+        raw_output = tokenizer.decode(new_tokens[:out_len], skip_special_tokens=True).strip()
+        visible_response, unclosed_think = strip_think_tags(raw_output)
+        results.append({
+            "raw_output": raw_output,
+            "visible_response": visible_response,
+            "input_token_count": in_len,
+            "output_token_count": out_len,
+            "truncated": out_len >= max_new_tokens,
+            "had_unclosed_think": unclosed_think,
+        })
+    return results
 
-    return {
-        "raw_output": raw_output,
-        "visible_response": visible_response,
-        "input_token_count": in_len,
-        "output_token_count": out_len,
-        "truncated": out_len >= max_new_tokens,
-        "had_unclosed_think": unclosed_think,
-    }
+
+def generate_reply(
+    model: Any,
+    tokenizer: Any,
+    prompt: str,
+    max_new_tokens: int,
+    do_sample: bool,
+    temperature: float = 0.0,
+    top_p: float = 0.95,
+    top_k: int = 20,
+    min_p: float = 0.0,
+) -> dict[str, Any]:
+    return generate_batch(
+        model, tokenizer, [prompt], max_new_tokens, do_sample, temperature, top_p, top_k, min_p
+    )[0]
 
 
 def load_dataset_slice(

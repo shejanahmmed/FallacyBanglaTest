@@ -1,5 +1,6 @@
 import argparse
 import json
+import re
 from pathlib import Path
 
 from eval_utils import (
@@ -7,7 +8,7 @@ from eval_utils import (
     append_checkpoint,
     extract_json_block,
     format_prompt,
-    generate_reply,
+    generate_batch,
     load_checkpoint_map,
     load_dataset_slice,
     load_model_and_tokenizer,
@@ -42,9 +43,18 @@ def parse_binary(text: str) -> tuple[bool | None, str]:
             if low in ("false", "no", "না"):
                 return False, "ok"
     low = text.strip().lower()
-    if any(k in low for k in ['"has_fallacy": true', "yes", "হ্যাঁ", "ফ্যালাসি রয়েছে", "ফ্যালাসি আছে"]):
+    if (
+        '"has_fallacy": true' in low
+        or re.search(r"\b(yes|true)\b", low)
+        or any(k in low for k in ["হ্যাঁ", "সত্য", "ফ্যালাসি রয়েছে", "ফ্যালাসি আছে"])
+    ):
         return True, "fallback"
-    if any(k in low for k in ['"has_fallacy": false', "no", "না", "কোনো ফ্যালাসি নেই"]):
+    if (
+        '"has_fallacy": false' in low
+        or re.search(r"\b(no|false)\b", low)
+        or re.search(r"(?:^|\s)না(?:$|\s|[।,!?.])", low)
+        or any(k in low for k in ["মিথ্যা", "কোনো ফ্যালাসি নেই"])
+    ):
         return False, "fallback"
     return None, "failed"
 
@@ -72,6 +82,7 @@ def main() -> None:
     parser.add_argument("--output-dir", default="result")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--max-new-tokens", type=int, default=128)
+    parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--model-override", default=None, help="Optional cached tiny model for local smoke tests only")
     args = parser.parse_args()
 
@@ -87,57 +98,72 @@ def main() -> None:
 
     model, tokenizer = load_model_and_tokenizer(args.model, model_override=args.model_override)
     try:
-        for idx, r in enumerate(pending, 1):
-            user_content = f"দৃশ্যপট: {r['scene_description_bn']}\nসংলাপ: {r['dialogue_bn']}"
+        bs = max(1, args.batch_size)
+        done_now = 0
+        for start in range(0, len(pending), bs):
+            chunk = pending[start : start + bs]
+            bin_prompts = [
+                format_prompt(
+                    args.model,
+                    tokenizer,
+                    [
+                        {"role": "system", "content": BINARY_SYSTEM},
+                        {"role": "user", "content": f"দৃশ্যপট: {r['scene_description_bn']}\nসংলাপ: {r['dialogue_bn']}"},
+                    ],
+                    enable_thinking=False,
+                )
+                for r in chunk
+            ]
+            cls_prompts = [
+                format_prompt(
+                    args.model,
+                    tokenizer,
+                    [
+                        {"role": "system", "content": CLASS6_SYSTEM},
+                        {"role": "user", "content": f"দৃশ্যপট: {r['scene_description_bn']}\nসংলাপ: {r['dialogue_bn']}"},
+                    ],
+                    enable_thinking=False,
+                )
+                for r in chunk
+            ]
 
-            bin_prompt = format_prompt(
-                args.model,
-                tokenizer,
-                [{"role": "system", "content": BINARY_SYSTEM}, {"role": "user", "content": user_content}],
-                enable_thinking=False,
-            )
-            bin_gen = generate_reply(
-                model, tokenizer, bin_prompt,
+            bin_gens = generate_batch(
+                model, tokenizer, bin_prompts,
                 max_new_tokens=args.max_new_tokens,
                 do_sample=False, temperature=0.0,
             )
-            bin_pred, bin_status = parse_binary(bin_gen["visible_response"])
-
-            cls_prompt = format_prompt(
-                args.model,
-                tokenizer,
-                [{"role": "system", "content": CLASS6_SYSTEM}, {"role": "user", "content": user_content}],
-                enable_thinking=False,
-            )
-            cls_gen = generate_reply(
-                model, tokenizer, cls_prompt,
+            cls_gens = generate_batch(
+                model, tokenizer, cls_prompts,
                 max_new_tokens=args.max_new_tokens,
                 do_sample=False, temperature=0.0,
             )
-            cls_pred, cls_status = parse_class6(cls_gen["visible_response"])
 
-            record = {
-                "sample_id": r["sample_id"],
-                "source_track": r["source_track"],
-                "is_fallacy": r["is_fallacy"],
-                "gold_fallacy_type": r["fallacy_type"],
-                "model": args.model,
-                "binary_pred": bin_pred,
-                "binary_parse_status": bin_status,
-                "binary_raw_output": bin_gen["raw_output"],
-                "binary_visible_response": bin_gen["visible_response"],
-                "binary_output_token_count": bin_gen["output_token_count"],
-                "binary_truncated": bin_gen["truncated"],
-                "class6_pred": cls_pred,
-                "class6_parse_status": cls_status,
-                "class6_raw_output": cls_gen["raw_output"],
-                "class6_visible_response": cls_gen["visible_response"],
-                "class6_output_token_count": cls_gen["output_token_count"],
-                "class6_truncated": cls_gen["truncated"],
-            }
-            append_checkpoint(out_path, record)
-            if idx % 25 == 0 or idx == len(pending):
-                print(f"[Static:{args.model}] {idx}/{len(pending)} checkpointed")
+            for r, bin_gen, cls_gen in zip(chunk, bin_gens, cls_gens):
+                bin_pred, bin_status = parse_binary(bin_gen["visible_response"])
+                cls_pred, cls_status = parse_class6(cls_gen["visible_response"])
+                record = {
+                    "sample_id": r["sample_id"],
+                    "source_track": r["source_track"],
+                    "is_fallacy": r["is_fallacy"],
+                    "gold_fallacy_type": r["fallacy_type"],
+                    "model": args.model,
+                    "binary_pred": bin_pred,
+                    "binary_parse_status": bin_status,
+                    "binary_raw_output": bin_gen["raw_output"],
+                    "binary_visible_response": bin_gen["visible_response"],
+                    "binary_output_token_count": bin_gen["output_token_count"],
+                    "binary_truncated": bin_gen["truncated"],
+                    "class6_pred": cls_pred,
+                    "class6_parse_status": cls_status,
+                    "class6_raw_output": cls_gen["raw_output"],
+                    "class6_visible_response": cls_gen["visible_response"],
+                    "class6_output_token_count": cls_gen["output_token_count"],
+                    "class6_truncated": cls_gen["truncated"],
+                }
+                append_checkpoint(out_path, record)
+                done_now += 1
+            if done_now % 24 == 0 or done_now == len(pending):
+                print(f"[Static:{args.model}] {done_now}/{len(pending)} checkpointed")
     finally:
         unload_model(model, tokenizer)
 

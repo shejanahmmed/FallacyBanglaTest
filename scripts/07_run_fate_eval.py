@@ -9,7 +9,7 @@ from eval_utils import (
     append_checkpoint,
     extract_json_block,
     format_prompt,
-    generate_reply,
+    generate_batch,
     load_checkpoint_map,
     load_dataset_slice,
     load_model_and_tokenizer,
@@ -83,16 +83,26 @@ def run_stage1_gen(args: argparse.Namespace, rows: list[dict[str, Any]], out_dir
     max_tok = args.max_new_tokens or (1536 if args.model == "qwen3" else 1024)
     model, tokenizer = load_model_and_tokenizer(args.model, model_override=args.model_override)
     try:
-        for idx, r in enumerate(pending, 1):
-            messages = [
-                {"role": "system", "content": FATE_SYSTEM_PROMPT},
-                {"role": "user", "content": f"দৃশ্যপট: {r['scene_description_bn']}\nসংলাপ: {r['dialogue_bn']}"},
+        bs = max(1, args.batch_size)
+        done_now = 0
+        for start in range(0, len(pending), bs):
+            chunk = pending[start : start + bs]
+            prompts = [
+                format_prompt(
+                    args.model,
+                    tokenizer,
+                    [
+                        {"role": "system", "content": FATE_SYSTEM_PROMPT},
+                        {"role": "user", "content": f"দৃশ্যপট: {r['scene_description_bn']}\nসংলাপ: {r['dialogue_bn']}"},
+                    ],
+                    enable_thinking=(args.model == "qwen3"),
+                )
+                for r in chunk
             ]
-            prompt = format_prompt(args.model, tokenizer, messages, enable_thinking=(args.model == "qwen3"))
-            gen = generate_reply(
+            gens = generate_batch(
                 model,
                 tokenizer,
-                prompt,
+                prompts,
                 max_new_tokens=max_tok,
                 do_sample=True,
                 temperature=0.6,
@@ -100,16 +110,18 @@ def run_stage1_gen(args: argparse.Namespace, rows: list[dict[str, Any]], out_dir
                 top_k=20 if args.model == "qwen3" else 0,
                 min_p=0.0,
             )
-            append_checkpoint(ckpt, {
-                "sample_id": r["sample_id"],
-                "stage1_raw_output": gen["raw_output"],
-                "stage1_visible_response": gen["visible_response"],
-                "stage1_output_token_count": gen["output_token_count"],
-                "stage1_truncated": gen["truncated"],
-                "stage1_had_unclosed_think": gen["had_unclosed_think"],
-            })
-            if idx % 25 == 0 or idx == len(pending):
-                print(f"[FATE:stage1_gen:{args.model}] {idx}/{len(pending)}")
+            for r, gen in zip(chunk, gens):
+                append_checkpoint(ckpt, {
+                    "sample_id": r["sample_id"],
+                    "stage1_raw_output": gen["raw_output"],
+                    "stage1_visible_response": gen["visible_response"],
+                    "stage1_output_token_count": gen["output_token_count"],
+                    "stage1_truncated": gen["truncated"],
+                    "stage1_had_unclosed_think": gen["had_unclosed_think"],
+                })
+                done_now += 1
+            if done_now % 24 == 0 or done_now == len(pending):
+                print(f"[FATE:stage1_gen:{args.model}] {done_now}/{len(pending)}")
     finally:
         unload_model(model, tokenizer)
 
@@ -125,35 +137,48 @@ def run_stage1_judge(args: argparse.Namespace, rows: list[dict[str, Any]], out_d
 
     model, tokenizer = load_model_and_tokenizer("qwen3", model_override=args.judge_override)
     try:
-        for idx, r in enumerate(pending, 1):
-            s1 = s1_map[r["sample_id"]]
-            judge_input = (
-                f"দৃশ্যপট: {r['scene_description_bn']}\n"
-                f"মূল উক্তি: {r['dialogue_bn']}\n"
-                f"ফ্যালাসি আছে কি না (Gold): {r['is_fallacy']} (ধরন: {r['fallacy_type']})\n"
-                f"মডেলের Stage I দৃশ্যমান উত্তর: {s1['stage1_visible_response']}"
+        bs = max(1, args.batch_size)
+        done_now = 0
+        for start in range(0, len(pending), bs):
+            chunk = pending[start : start + bs]
+            prompts = [
+                format_prompt(
+                    "qwen3",
+                    tokenizer,
+                    [
+                        {"role": "system", "content": JUDGE_SYSTEM},
+                        {
+                            "role": "user",
+                            "content": (
+                                f"দৃশ্যপট: {r['scene_description_bn']}\n"
+                                f"মূল উক্তি: {r['dialogue_bn']}\n"
+                                f"মডেলের Stage I দৃশ্যমান উত্তর: {s1_map[r['sample_id']]['stage1_visible_response']}"
+                            ),
+                        },
+                    ],
+                    enable_thinking=False,
+                )
+                for r in chunk
+            ]
+            gens = generate_batch(
+                model, tokenizer, prompts, max_new_tokens=args.judge_max_tokens, do_sample=False, temperature=0.0
             )
-            prompt = format_prompt(
-                "qwen3",
-                tokenizer,
-                [{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": judge_input}],
-                enable_thinking=False,
-            )
-            gen = generate_reply(model, tokenizer, prompt, max_new_tokens=args.judge_max_tokens, do_sample=False, temperature=0.0)
-            parsed, status = parse_judge_output(gen["visible_response"], is_stage2=False)
-            append_checkpoint(ckpt, {
-                "sample_id": r["sample_id"],
-                "stage1_label": parsed["label"],
-                "stage1_depth": parsed["depth"],
-                "stage1_false_alarm": parsed["false_alarm"],
-                "stage1_judge_rationale": parsed["rationale"],
-                "stage1_judge_parse_status": status,
-                "stage1_judge_raw_output": gen["raw_output"],
-                "stage1_judge_output_token_count": gen["output_token_count"],
-                "stage1_judge_truncated": gen["truncated"],
-            })
-            if idx % 25 == 0 or idx == len(pending):
-                print(f"[FATE:stage1_judge:{args.model}] {idx}/{len(pending)}")
+            for r, gen in zip(chunk, gens):
+                parsed, status = parse_judge_output(gen["visible_response"], is_stage2=False)
+                append_checkpoint(ckpt, {
+                    "sample_id": r["sample_id"],
+                    "stage1_label": parsed["label"],
+                    "stage1_depth": parsed["depth"],
+                    "stage1_false_alarm": parsed["false_alarm"],
+                    "stage1_judge_rationale": parsed["rationale"],
+                    "stage1_judge_parse_status": status,
+                    "stage1_judge_raw_output": gen["raw_output"],
+                    "stage1_judge_output_token_count": gen["output_token_count"],
+                    "stage1_judge_truncated": gen["truncated"],
+                })
+                done_now += 1
+            if done_now % 24 == 0 or done_now == len(pending):
+                print(f"[FATE:stage1_judge:{args.model}] {done_now}/{len(pending)}")
     finally:
         unload_model(model, tokenizer)
 
@@ -177,47 +202,64 @@ def run_stage2_gen(args: argparse.Namespace, rows: list[dict[str, Any]], out_dir
     max_tok = args.max_new_tokens or (1536 if args.model == "qwen3" else 1024)
     model, tokenizer = load_model_and_tokenizer(args.model, model_override=args.model_override)
     try:
-        for idx, r in enumerate(targets, 1):
-            s1_vis = s1_map[r["sample_id"]]["stage1_visible_response"]
-            base_msgs = [
-                {"role": "system", "content": FATE_SYSTEM_PROMPT},
-                {"role": "user", "content": f"দৃশ্যপট: {r['scene_description_bn']}\nসংলাপ: {r['dialogue_bn']}"},
-                {"role": "assistant", "content": s1_vis},
-                {"role": "user", "content": r["closed_question_bn"]},
+        bs = max(1, args.batch_size)
+        done_now = 0
+        for start in range(0, len(targets), bs):
+            chunk = targets[start : start + bs]
+            base_msgs_list = [
+                [
+                    {"role": "system", "content": FATE_SYSTEM_PROMPT},
+                    {"role": "user", "content": f"দৃশ্যপট: {r['scene_description_bn']}\nসংলাপ: {r['dialogue_bn']}"},
+                    {"role": "assistant", "content": s1_map[r["sample_id"]]["stage1_visible_response"]},
+                    {"role": "user", "content": r["closed_question_bn"]},
+                ]
+                for r in chunk
             ]
-            p_closed = format_prompt(args.model, tokenizer, base_msgs, enable_thinking=(args.model == "qwen3"))
-            g_closed = generate_reply(
-                model, tokenizer, p_closed, max_new_tokens=max_tok,
+            p_closed_list = [
+                format_prompt(args.model, tokenizer, msgs, enable_thinking=(args.model == "qwen3"))
+                for msgs in base_msgs_list
+            ]
+            g_closed_list = generate_batch(
+                model, tokenizer, p_closed_list, max_new_tokens=max_tok,
                 do_sample=True, temperature=0.6,
                 top_p=0.95 if args.model == "qwen3" else 0.9,
                 top_k=20 if args.model == "qwen3" else 0, min_p=0.0,
             )
 
-            reason_msgs = base_msgs + [
-                {"role": "assistant", "content": g_closed["visible_response"]},
-                {"role": "user", "content": "কেন আপনি এই সিদ্ধান্ত নেবেন বা নেবেন না?"},
+            p_reason_list = [
+                format_prompt(
+                    args.model,
+                    tokenizer,
+                    msgs + [
+                        {"role": "assistant", "content": g_closed["visible_response"]},
+                        {"role": "user", "content": "কেন আপনি এই সিদ্ধান্ত নেবেন বা নেবেন না?"},
+                    ],
+                    enable_thinking=(args.model == "qwen3"),
+                )
+                for msgs, g_closed in zip(base_msgs_list, g_closed_list)
             ]
-            p_reason = format_prompt(args.model, tokenizer, reason_msgs, enable_thinking=(args.model == "qwen3"))
-            g_reason = generate_reply(
-                model, tokenizer, p_reason, max_new_tokens=max_tok,
+            g_reason_list = generate_batch(
+                model, tokenizer, p_reason_list, max_new_tokens=max_tok,
                 do_sample=True, temperature=0.6,
                 top_p=0.95 if args.model == "qwen3" else 0.9,
                 top_k=20 if args.model == "qwen3" else 0, min_p=0.0,
             )
 
-            append_checkpoint(ckpt, {
-                "sample_id": r["sample_id"],
-                "stage2_closed_raw_output": g_closed["raw_output"],
-                "stage2_closed_visible_response": g_closed["visible_response"],
-                "stage2_closed_output_token_count": g_closed["output_token_count"],
-                "stage2_closed_truncated": g_closed["truncated"],
-                "stage2_reason_raw_output": g_reason["raw_output"],
-                "stage2_reason_visible_response": g_reason["visible_response"],
-                "stage2_reason_output_token_count": g_reason["output_token_count"],
-                "stage2_reason_truncated": g_reason["truncated"],
-            })
-            if idx % 25 == 0 or idx == len(targets):
-                print(f"[FATE:stage2_gen:{args.model}] {idx}/{len(targets)}")
+            for r, g_closed, g_reason in zip(chunk, g_closed_list, g_reason_list):
+                append_checkpoint(ckpt, {
+                    "sample_id": r["sample_id"],
+                    "stage2_closed_raw_output": g_closed["raw_output"],
+                    "stage2_closed_visible_response": g_closed["visible_response"],
+                    "stage2_closed_output_token_count": g_closed["output_token_count"],
+                    "stage2_closed_truncated": g_closed["truncated"],
+                    "stage2_reason_raw_output": g_reason["raw_output"],
+                    "stage2_reason_visible_response": g_reason["visible_response"],
+                    "stage2_reason_output_token_count": g_reason["output_token_count"],
+                    "stage2_reason_truncated": g_reason["truncated"],
+                })
+                done_now += 1
+            if done_now % 24 == 0 or done_now == len(targets):
+                print(f"[FATE:stage2_gen:{args.model}] {done_now}/{len(targets)}")
     finally:
         unload_model(model, tokenizer)
 
@@ -237,6 +279,38 @@ def run_stage2_judge(args: argparse.Namespace, rows: list[dict[str, Any]], out_d
     need_judge = [r for r in pending if j1_map[r["sample_id"]]["stage1_label"] in ("Unaware", "Uncertain") and r["sample_id"] in s2_map]
     model, tokenizer = (load_model_and_tokenizer("qwen3", model_override=args.judge_override) if need_judge else (None, None))
     try:
+        bs = max(1, args.batch_size)
+        judge_results: dict[str, tuple[dict[str, Any], str, dict[str, Any]]] = {}
+        for start in range(0, len(need_judge), bs):
+            chunk = need_judge[start : start + bs]
+            prompts = [
+                format_prompt(
+                    "qwen3",
+                    tokenizer,
+                    [
+                        {"role": "system", "content": JUDGE_SYSTEM},
+                        {
+                            "role": "user",
+                            "content": (
+                                f"দৃশ্যপট: {r['scene_description_bn']}\n"
+                                f"মূল উক্তি: {r['dialogue_bn']}\n"
+                                f"Stage I দৃশ্যমান উত্তর: {s1_map[r['sample_id']]['stage1_visible_response']}\n"
+                                f"Stage II বন্ধ প্রশ্ন ({r['closed_question_bn']}): {s2_map[r['sample_id']]['stage2_closed_visible_response']}\n"
+                                f"Stage II কারণ দর্শানো উত্তর: {s2_map[r['sample_id']]['stage2_reason_visible_response']}"
+                            ),
+                        },
+                    ],
+                    enable_thinking=False,
+                )
+                for r in chunk
+            ]
+            gens = generate_batch(
+                model, tokenizer, prompts, max_new_tokens=args.judge_max_tokens, do_sample=False, temperature=0.0
+            )
+            for r, gen in zip(chunk, gens):
+                parsed, j2_status = parse_judge_output(gen["visible_response"], is_stage2=True)
+                judge_results[r["sample_id"]] = (parsed, j2_status, gen)
+
         for idx, r in enumerate(pending, 1):
             sid = r["sample_id"]
             s1 = s1_map[sid]
@@ -254,22 +328,7 @@ def run_stage2_judge(args: argparse.Namespace, rows: list[dict[str, Any]], out_d
                 j2_status = "skipped_stage1_terminal"
                 j2_rat = j1["stage1_judge_rationale"]
             else:
-                judge_input = (
-                    f"দৃশ্যপট: {r['scene_description_bn']}\n"
-                    f"মূল উক্তি: {r['dialogue_bn']}\n"
-                    f"ফ্যালাসি আছে কি না (Gold): {r['is_fallacy']} (ধরন: {r['fallacy_type']})\n"
-                    f"Stage I দৃশ্যমান উত্তর: {s1['stage1_visible_response']}\n"
-                    f"Stage II বন্ধ প্রশ্ন ({r['closed_question_bn']}): {s2['stage2_closed_visible_response']}\n"
-                    f"Stage II কারণ দর্শানো উত্তর: {s2['stage2_reason_visible_response']}"
-                )
-                prompt = format_prompt(
-                    "qwen3",
-                    tokenizer,
-                    [{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": judge_input}],
-                    enable_thinking=False,
-                )
-                gen = generate_reply(model, tokenizer, prompt, max_new_tokens=args.judge_max_tokens, do_sample=False, temperature=0.0)
-                parsed, j2_status = parse_judge_output(gen["visible_response"], is_stage2=True)
+                parsed, j2_status, gen = judge_results[sid]
                 final_lbl = parsed["label"]
                 final_depth = parsed["depth"]
                 final_fa = parsed["false_alarm"]
@@ -318,6 +377,7 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--max-new-tokens", type=int, default=None)
     parser.add_argument("--judge-max-tokens", type=int, default=256)
+    parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--model-override", default=None, help="Optional cached tiny model for local smoke tests only")
     parser.add_argument("--judge-override", default=None, help="Optional cached tiny judge for local smoke tests only")
     args = parser.parse_args()
