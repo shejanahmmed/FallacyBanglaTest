@@ -1,0 +1,250 @@
+{
+  "dataset_name": "Bangla-ISFallacy-1K",
+  "seed": 42,
+  "total_rows": 1000,
+  "counts": {
+    "source_track": {
+      "track_a_grid": 600,
+      "track_b_native": 280,
+      "track_b_valid_control": 120
+    },
+    "is_fallacy": {
+      "true": 880,
+      "false": 120
+    },
+    "fallacy_type": {
+      "Red Herring": 147,
+      "Straw Man": 147,
+      "Ad Hominem": 146,
+      "Faulty Generalization": 146,
+      "Appeal to Emotion": 147,
+      "False Dilemma": 147,
+      "None": 120
+    },
+    "social_interaction": {
+      "Competition": 200,
+      "Conflict": 200,
+      "Accommodation": 200,
+      "Exchange": 200,
+      "Cooperation": 200
+    },
+    "role_relationship": {
+      "Stranger": 200,
+      "Family": 200,
+      "Hierarchical_low": 200,
+      "Friend": 200,
+      "Hierarchical_high": 200
+    },
+    "personality_trait": {
+      "Rational": 125,
+      "Conservative": 125,
+      "Submissive": 125,
+      "Confident": 125,
+      "Emotional": 125,
+      "Critical": 125,
+      "Open-minded": 125,
+      "Insecure": 125
+    }
+  },
+  "tokenizer_audit": {
+    "qwen3_8b": {
+      "model_id": "Qwen/Qwen3-8B",
+      "chat_template": "apply_chat_template(..., enable_thinking=True)",
+      "min": 597,
+      "mean": 671.39,
+      "p95": 756,
+      "p99": 801,
+      "max": 889,
+      "top20_longest": [
+        {
+          "sample_id": "bn_isf_0928",
+          "qwen3_token_len": 889
+        },
+        {
+          "sample_id": "bn_isf_0003",
+          "qwen3_token_len": 869
+        },
+        {
+          "sample_id": "bn_isf_0919",
+          "qwen3_token_len": 853
+        },
+        {
+          "sample_id": "bn_isf_0963",
+          "qwen3_token_len": 841
+        },
+        {
+          "sample_id": "bn_isf_0992",
+          "qwen3_token_len": 838
+        },
+        {
+          "sample_id": "bn_isf_0005",
+          "qwen3_token_len": 820
+        },
+        {
+          "sample_id": "bn_isf_0935",
+          "qwen3_token_len": 816
+        },
+        {
+          "sample_id": "bn_isf_0989",
+          "qwen3_token_len": 812
+        },
+        {
+          "sample_id": "bn_isf_0923",
+          "qwen3_token_len": 808
+        },
+        {
+          "sample_id": "bn_isf_1000",
+          "qwen3_token_len": 802
+        },
+        {
+          "sample_id": "bn_isf_0805",
+          "qwen3_token_len": 801
+        },
+        {
+          "sample_id": "bn_isf_0886",
+          "qwen3_token_len": 797
+        },
+        {
+          "sample_id": "bn_isf_0887",
+          "qwen3_token_len": 795
+        },
+        {
+          "sample_id": "bn_isf_0940",
+          "qwen3_token_len": 795
+        },
+        {
+          "sample_id": "bn_isf_0673",
+          "qwen3_token_len": 790
+        },
+        {
+          "sample_id": "bn_isf_0897",
+          "qwen3_token_len": 790
+        },
+        {
+          "sample_id": "bn_isf_0871",
+          "qwen3_token_len": 789
+        },
+        {
+          "sample_id": "bn_isf_0932",
+          "qwen3_token_len": 789
+        },
+        {
+          "sample_id": "bn_isf_0979",
+          "qwen3_token_len": 785
+        },
+        {
+          "sample_id": "bn_isf_0998",
+          "qwen3_token_len": 784
+        }
+      ]
+    },
+    "bangla_llama_3_1_8b": {
+      "model_id": "BanglaLLM/BanglaLLama-3.1-8b-bangla-alpaca-orca-instruct-v0.0.1",
+      "chat_template": "Alpaca-Orca explicit wrapper (has_chat_template=False)",
+      "min": 672,
+      "mean": 757.54,
+      "p95": 858,
+      "p99": 905,
+      "max": 1018,
+      "top20_longest": [
+        {
+          "sample_id": "bn_isf_0928",
+          "bangla_llama_token_len": 1018
+        },
+        {
+          "sample_id": "bn_isf_0003",
+          "bangla_llama_token_len": 995
+        },
+        {
+          "sample_id": "bn_isf_0919",
+          "bangla_llama_token_len": 966
+        },
+        {
+          "sample_id": "bn_isf_0992",
+          "bangla_llama_token_len": 941
+        },
+        {
+          "sample_id": "bn_isf_0963",
+          "bangla_llama_token_len": 939
+        },
+        {
+          "sample_id": "bn_isf_0989",
+          "bangla_llama_token_len": 929
+        },
+        {
+          "sample_id": "bn_isf_0005",
+          "bangla_llama_token_len": 925
+        },
+        {
+          "sample_id": "bn_isf_0673",
+          "bangla_llama_token_len": 917
+        },
+        {
+          "sample_id": "bn_isf_0935",
+          "bangla_llama_token_len": 911
+        },
+        {
+          "sample_id": "bn_isf_0923",
+          "bangla_llama_token_len": 909
+        },
+        {
+          "sample_id": "bn_isf_0940",
+          "bangla_llama_token_len": 905
+        },
+        {
+          "sample_id": "bn_isf_0805",
+          "bangla_llama_token_len": 902
+        },
+        {
+          "sample_id": "bn_isf_0979",
+          "bangla_llama_token_len": 902
+        },
+        {
+          "sample_id": "bn_isf_0932",
+          "bangla_llama_token_len": 901
+        },
+        {
+          "sample_id": "bn_isf_0950",
+          "bangla_llama_token_len": 897
+        },
+        {
+          "sample_id": "bn_isf_1000",
+          "bangla_llama_token_len": 895
+        },
+        {
+          "sample_id": "bn_isf_0887",
+          "bangla_llama_token_len": 894
+        },
+        {
+          "sample_id": "bn_isf_0929",
+          "bangla_llama_token_len": 893
+        },
+        {
+          "sample_id": "bn_isf_0998",
+          "bangla_llama_token_len": 893
+        },
+        {
+          "sample_id": "bn_isf_0871",
+          "bangla_llama_token_len": 887
+        }
+      ]
+    }
+  },
+  "manual_gold_audit_100": {
+    "path": "data/final/manual_gold_audit_100.csv",
+    "total_rows": 100,
+    "source_track_counts": {
+      "track_a_grid": 60,
+      "track_b_native": 28,
+      "track_b_valid_control": 12
+    }
+  },
+  "sha256_checksums": {
+    "data/final/bangla_isfallacy_1k.jsonl": "4a1c9438280c4142afe5d91652a9583825b7eae776d26f2066152c42d9c42acd",
+    "data/final/manual_gold_audit_100.csv": "15d169275002b3a058c7aef8a7cce218b1e8a70cb5fe055ccdc1e95a12c4c96a",
+    "data/interim/track_a_verified_600.jsonl": "eaf715d5701f62812849884ba4739745e604667a73824083f00c59032a908338",
+    "data/interim/track_b_verified_400.jsonl": "dafef001e2bfc748d59e8dc12026071ea0f2a00ca93ba9cdc682238609d89b48",
+    "data/interim/scenario_matrix_1k.jsonl": "aaa4b1311936d7f6d1867e10b40939c6891d74ec20a45db28d7f2c233adf1c46",
+    "data/interim/phase5_interim_metadata_archive.jsonl": "2a824a3f34b79ad8f8c52eb194e030cebd9250bfb293cd9576abc696bcb62b47"
+  }
+}

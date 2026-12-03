@@ -126,3 +126,15 @@ $$RDI = \frac{\sum_{i=1}^{N_{\text{aware}}} D_i}{N_{\text{aware}}}, \quad D_i \i
 2. **VRAM Reset Between Models:** Run `del model; gc.collect(); torch.cuda.empty_cache()` between Model A and Model B runs.
 3. **Incremental JSONL Checkpointing:** Flush every sample immediately to `results/<model>_bangla_1k.jsonl`.
 4. **Zero-Drop Truncation Audit:** Log `raw_output`, `parsed_label`, `parse_status`, and `output_token_count` for all 1,000 rows; flag and re-run any row hitting `output_token_count == max_new_tokens`.
+
+---
+
+## 5. Phase 5 Verified Tokenizer Length Audit ($N = 1,000$)
+Audited on full formatted FATE prompts (`scene_description_bn` + `dialogue_bn` + `closed_question_bn` + reasoning probe) on CPU:
+* **`Qwen/Qwen3-8B`** (`apply_chat_template(..., enable_thinking=True)`):
+  * `min`: `597` | `mean`: `671.39` | `p95`: `756` | `p99`: `801` | `max`: `889` (`bn_isf_0928`)
+* **`BanglaLLM/BanglaLLama-3.1-8b-bangla-alpaca-orca-instruct-v0.0.1`** (`Alpaca-Orca` explicit wrapper):
+  * `min`: `672` | `mean`: `757.54` | `p95`: `858` | `p99`: `905` | `max`: `1018` (`bn_isf_0928`)
+* **Verified Safe Generation Budgets (Zero Truncation Risk):**
+  * `max_seq_length = 4096` (covers worst-case `1,018`-token input prompt + 3-turn FATE history + thinking/response buffer).
+  * `max_new_tokens = 1536` for `Qwen/Qwen3-8B` (`enable_thinking=True`, `+50%` Bangla fertility buffer above `1024`) and `max_new_tokens = 1024` for `BanglaLLaMA-3.1-8B`.
