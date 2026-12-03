@@ -31,3 +31,6 @@ You are strictly forbidden from writing or modifying Python code before completi
 
 ## 5. Git & GitHub Policy (No Autonomous Pushes)
 - **Never push to GitHub:** Do not run `git push` or push any commits, branches, or tags to GitHub on your own. All future GitHub pushes must be performed by the user.
+
+## 6. Result & Outcome Archiving (`result/`)
+- **Centralized Results Directory:** Always maintain a `result/` folder at the workspace root and save all phase results, verification summaries, manifests, deduplication reports, final dataset exports, and evaluation outcomes (metrics, confusion matrices, bootstrap CIs, raw model outputs) in `result/`. Keep `data/interim/` and `data/logs/` intact as needed for pipeline reproducibility.

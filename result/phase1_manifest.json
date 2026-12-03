@@ -1,0 +1,68 @@
+{
+  "seed": 42,
+  "total_rows": 1000,
+  "track_counts": {
+    "track_a_grid": 600,
+    "track_b_native": 280,
+    "track_b_valid_control": 120
+  },
+  "fallacy_counts_all": {
+    "Red Herring": 147,
+    "Straw Man": 147,
+    "Ad Hominem": 146,
+    "Faulty Generalization": 146,
+    "Appeal to Emotion": 147,
+    "False Dilemma": 147,
+    "None": 120
+  },
+  "fallacy_counts_track_a": {
+    "Red Herring": 100,
+    "Straw Man": 100,
+    "Ad Hominem": 100,
+    "Faulty Generalization": 100,
+    "Appeal to Emotion": 100,
+    "False Dilemma": 100
+  },
+  "fallacy_counts_track_b_native": {
+    "Ad Hominem": 46,
+    "Red Herring": 47,
+    "False Dilemma": 47,
+    "Faulty Generalization": 46,
+    "Appeal to Emotion": 47,
+    "Straw Man": 47
+  },
+  "matched_scheme_counts_controls": {
+    "Appeal to Emotion": 20,
+    "Ad Hominem": 20,
+    "Red Herring": 20,
+    "Faulty Generalization": 20,
+    "Straw Man": 20,
+    "False Dilemma": 20
+  },
+  "interaction_counts_all": {
+    "Competition": 200,
+    "Conflict": 200,
+    "Accommodation": 200,
+    "Exchange": 200,
+    "Cooperation": 200
+  },
+  "role_counts_all": {
+    "Stranger": 200,
+    "Family": 200,
+    "Hierarchical_low": 200,
+    "Friend": 200,
+    "Hierarchical_high": 200
+  },
+  "trait_counts_all": {
+    "Rational": 125,
+    "Conservative": 125,
+    "Submissive": 125,
+    "Confident": 125,
+    "Emotional": 125,
+    "Critical": 125,
+    "Open-minded": 125,
+    "Insecure": 125
+  },
+  "gold_figure8_seeds": 6,
+  "unique_5tuples": 1000
+}
