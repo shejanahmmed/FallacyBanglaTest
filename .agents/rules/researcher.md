@@ -31,3 +31,6 @@ You are strictly forbidden from writing or modifying Python code before completi
 
 ## 4. Strict $0 Zero-Budget & Hardware Constraints
 - **Zero Cost:** Use only $0 open-weight models, free Hugging Face datasets, and free-tier Google Colab / Kaggle T4 GPUs (16GB VRAM, 4-bit NF4 quantization). Never suggest paid APIs or paid cloud instances.
+
+## 5. Git & GitHub Policy (No Autonomous Pushes)
+- **Never push to GitHub:** Do not run `git push` or push any commits, branches, or tags to GitHub on your own. The initial repository setup push was the sole exception; all future GitHub pushes must be performed by the user.
